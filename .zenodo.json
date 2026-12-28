@@ -1,0 +1,30 @@
+{
+  "title": "Mode-locked Kac-Murdock-Szego Romberg quadrature, self-consistent harmonic reference semigroups, and per-level variational bounds for coupled anharmonic oscillators (paper and Lean 4 formalisation)",
+  "upload_type": "publication",
+  "publication_type": "preprint",
+  "access_right": "open",
+  "license": "Apache-2.0",
+  "creators": [
+    {
+      "name": "Serikov, Dmitry"
+    }
+  ],
+  "keywords": [
+    "self-consistent harmonic approximation",
+    "self-consistent phonons",
+    "path integral ground state",
+    "Doob transform",
+    "Ornstein-Uhlenbeck process",
+    "Kac-Murdock-Szego matrix",
+    "Karhunen-Loeve expansion",
+    "Romberg extrapolation",
+    "quasi-Monte Carlo",
+    "cumulant expansion",
+    "generalized eigenvalue problem",
+    "Fermi pair",
+    "GVPT2",
+    "Lean 4",
+    "Mathlib"
+  ],
+  "description": "Paper and Lean 4 formalisation (Lean v4.36.0, Mathlib v4.36.0) on ground-state path integrals for coupled anharmonic oscillators with quartic, bi-quartic, cubic Fermi and cosine terms, with the self-consistent harmonic approximation as reference. Formalised: an exact coercivity criterion for cubic Fermi couplings and a pairwise-coercive three-branch potential that is unbounded below; existence of the SCHA minimiser, the gap equation Omega^2 = omega^2 + 6k/Omega + sum g/Omega_i + v alpha^2 exp(-alpha^2/(4 Omega)), uniqueness under 6 diag(k) + G positive semidefinite and v <= e^3 alpha^2/216, and explicit examples with three stationary points; Gaussian Brillouin decoupling; inverse, LDL factorisation, determinant and positive definiteness of the Kac-Murdock-Szego covariance; monotone decay of the projective estimator; the Romberg bias identity, the variance 4497/2025 of independent levels and an L2 bound for coupled levels; the Debye-Waller identity; the Jensen bound against the sign-indefinite second-cumulant closure; per-level bounds -ln(Lambda_k)/(beta2-beta1) >= E_k for the imaginary-time generalized eigenvalue problem, with examples where gap differences err either way; and the 2x2 deperturbed Fermi block. All 173 Lean declarations depend at most on propext, Classical.choice and Quot.sound. A deterministic stand compares mode-locked Romberg path-integral estimators with exact sparse Lanczos energies for six modes and for fifty modes in ten blocks, and with an untruncated path integral for fifty modes with all 1225 couplings."
+}

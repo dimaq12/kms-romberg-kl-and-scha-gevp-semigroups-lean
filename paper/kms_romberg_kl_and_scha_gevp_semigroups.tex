@@ -1,0 +1,341 @@
+\documentclass[11pt]{amsart}
+\usepackage[margin=1in]{geometry}
+\usepackage{amssymb,mathtools}
+\usepackage{booktabs,array}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\lean}[1]{\nolinkurl{#1}}
+\newcommand{\code}[1]{\nolinkurl{#1}}
+\newcommand{\leannote}[1]{\par\smallskip\noindent{\footnotesize\textit{Lean:} #1}\par\smallskip}
+\providecommand{\doi}[1]{\url{https://doi.org/#1}}
+\newcommand{\RR}{\mathbb{R}}
+\newcommand{\EE}{\mathbb{E}}
+\DeclareMathOperator{\Var}{Var}
+\DeclareMathOperator{\Cov}{Cov}
+\DeclareMathOperator{\diag}{diag}
+
+\title[Mode-locked KMS Romberg quadrature and SCHA reference semigroups]{Mode-Locked Kac--Murdock--Szeg\H{o} Romberg Quadrature, Self-Consistent Harmonic Reference Semigroups, and Per-Level Variational Bounds for Coupled Anharmonic Oscillators}
+\author{Dmitry Serikov}
+\date{}
+
+\begin{document}
+\setlength{\emergencystretch}{3em}
+
+\begin{abstract}
+We study ground-state path integrals for coupled anharmonic oscillators with quartic, bi-quartic, cubic Fermi and cosine (hindered-rotor) terms, using the self-consistent harmonic approximation (SCHA) as the reference semigroup. Three kinds of results are given. (a) A numerical mechanism: after the ground-state Doob transform the reference paths are stationary Ornstein--Uhlenbeck processes whose time-slice covariance is the Kac--Murdock--Szeg\H{o} matrix $\rho^{|s-s'|}/(2\Omega)$; using the same quasi-Monte Carlo point for the leading Karhunen--Lo\`eve coordinates on the grids $n,2n,4n$ makes the three levels strongly correlated, so the Romberg combination $(64E_{4n}-20E_{2n}+E_n)/45$ removes the $\tau^2$ and $\tau^4$ Trotter terms without the variance inflation $4497/2025>2.22$ that independent levels incur. (b) Theorems and counterexamples fixing the range of validity: an exact coercivity criterion for cubic Fermi couplings and a three-branch potential that is pairwise coercive but unbounded below; existence of the SCHA minimiser, the correctly normalised gap equation, and uniqueness of the stationary point under $6\diag(k)+G\succeq0$ and $v\le e^3\alpha^2/216$, against explicit torsional and two-mode examples with three stationary points; Gaussian Brillouin decoupling; the inverse, $LDL^\top$ factorisation and determinant of the KMS matrix; monotone decay of the projective estimator; the sign-indefinite second-cumulant closure against the Jensen bound; per-level bounds $-\ln\Lambda_k/(\beta_2-\beta_1)\ge E_k$ for the imaginary-time generalised eigenvalue problem, with examples where gap differences err in either direction; and the $2\times2$ deperturbed Fermi block. (c) All of (b) is formalised in Lean~4 with Mathlib, and a deterministic stand compares the estimators with exact sparse Lanczos energies for six modes and for a fifty-mode system made of ten five-mode blocks, and with an untruncated path integral for a fifty-mode system with all $1225$ couplings.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+
+Path-integral ground-state methods \cite{SarsaSchmidtMagro2000} project a trial state $\Phi$ onto the ground state by $e^{-\beta H}$ and sample the resulting Feynman--Kac paths. When $\Phi$ is the Gaussian ground state of a harmonic reference $H_0=\sum_j\frac12(p_j^2+\Omega_j^2q_j^2)$, Doob's transform \cite{Doob1957} turns the reference semigroup into a stationary Ornstein--Uhlenbeck (OU) process and leaves only the residual $V-\frac12\sum_j\Omega_j^2q_j^2$ in the weight; the semigroup theory behind this is classical \cite{DaviesSimon1984,Simon2005}. The frequencies $\Omega_j$ are a free choice, and the variationally optimal Gaussian is the self-consistent harmonic approximation (self-consistent phonons) \cite{Hooton1955,Werthamer1970,GeorgescuMandelshtam2012,GeorgescuJitomirskayaMandelshtam2013,Bianco2017}.
+
+Three questions arise in this setting, and the paper answers each in a precise form.
+\begin{enumerate}[leftmargin=2em]
+\item When is the reference well defined and unique? Section~\ref{sec:scha} gives the exact coercivity threshold for cubic Fermi couplings, existence of the SCHA minimiser, the normalisation of the gap equation, a uniqueness theorem, and examples with three stationary points.
+\item How is the time-discretisation bias removed without paying in variance? Sections~\ref{sec:kms} and~\ref{sec:romberg} treat the KMS covariance \cite{KacMurdockSzego1953} and the three-level Romberg combination. Its bias identity and the variance cost of independent levels are exact; coupled levels are controlled by an $L^2$ triangle bound, and the coupling itself is the mode-locked Karhunen--Lo\`eve construction tested numerically.
+\item What do excited-state and Fermi-pair estimates guarantee? Section~\ref{sec:gevp} proves per-level bounds for the imaginary-time generalised eigenvalue problem \cite{HylleraasUndheim1930,MacDonald1933,CeperleyBernu1988,BernuCeperleyLester1990,LuscherWolff1990,Blossier2009} and gives the $2\times2$ deperturbed Fermi block used in GVPT2 \cite{Barone2005}.
+\end{enumerate}
+The closures of the sub-grid (tail) coordinates are Gaussian: the first-order (Jensen) closure averages the potential over the tail by the Isserlis--Wick rules \cite{Isserlis1918}, and the second-order closure adds the second cumulant of the tail action, in the spirit of mode-coupling and vibrational correlation methods \cite{BowmanCarterHuang2003,Christiansen2007}. Section~\ref{sec:romberg} proves that the two closures differ in kind: the Jensen weight is a lower bound on the exact tail weight, while the second-cumulant weight can lie on either side of it.
+
+Section~\ref{sec:numerics} reports the deterministic stand, and Section~\ref{sec:limits} lists what is not proved and the claims that turned out to be false or too strong. The appendix lists all formalised declarations; each appears exactly once in a \emph{Lean} note in the text.
+
+\section{Coercivity and the self-consistent harmonic reference}\label{sec:scha}
+
+Throughout, $\hbar=m=1$ and
+\begin{equation}\label{eq:V}
+V(q)=\sum_j\Bigl(\tfrac12\omega_j^2q_j^2+k_jq_j^4\Bigr)+\tfrac12\sum_{i\ne j}g_{ij}q_i^2q_j^2+\sum_{(a,b)\in\mathcal F}f_{ab}\,q_aq_b^2+\sum_{j\in\mathcal T}v_j\bigl(1-\cos(\alpha_jq_j)\bigr).
+\end{equation}
+
+\subsection{Cubic Fermi couplings}
+\begin{theorem}\label{thm:pair}
+Let $\omega^2>0$ and $V_{ab}(q_a,q_b)=\frac12\omega^2q_a^2+fq_aq_b^2+kq_b^4$. Then
+$V_{ab}=\frac12\omega^2(q_a+fq_b^2/\omega^2)^2+(k-f^2/(2\omega^2))q_b^4$, and $V_{ab}\ge0$ everywhere if and only if $f^2\le2\omega^2k$. Strict quartic growth $V_{ab}\ge c\,q_b^4$ with some $c>0$ holds if and only if $f^2<2\omega^2k$.
+\end{theorem}
+\leannote{\lean{KmsRombergSchaGevp.Scha.pairPot}, \lean{KmsRombergSchaGevp.Scha.pairPot_complete_square}, \lean{KmsRombergSchaGevp.Scha.pairPot_nonneg_iff}, \lean{KmsRombergSchaGevp.Scha.pairPot_coercive_iff}}
+
+If one mode $a$ couples to $m$ modes, minimising over $q_a$ leaves the form $\sum_bk_bu_b^2-\frac1{2\omega^2}(\sum_b|f_{ab}|u_b)^2$ in $u_b=q_b^2\ge0$.
+\begin{theorem}\label{thm:branch}
+For $\omega^2>0$ and $k_b>0$ this form is positive on $\RR^m_{\ge0}\setminus\{0\}$ if and only if $\sum_bf_{ab}^2/(2\omega^2k_b)<1$.
+\end{theorem}
+\leannote{\lean{KmsRombergSchaGevp.Scha.branchForm}, \lean{KmsRombergSchaGevp.Scha.branchRatio}, \lean{KmsRombergSchaGevp.Scha.branchForm_pos_iff}}
+The proof is the Cauchy--Schwarz inequality with weights $k_b$. Pairwise conditions are therefore not enough.
+
+\begin{example}\label{ex:three}
+Take $\omega^2=1$, $k_b=1$ and $f_{ab}=1$ for $b=1,2,3$. Each pair satisfies $f^2/(2\omega^2k)=\frac12$, so each two-mode restriction is nonnegative, but the sum of the ratios is $\frac32$. Along $q_a=-3t^2$, $q_1=q_2=q_3=t$ the potential equals $-\frac32t^4\to-\infty$.
+\end{example}
+\leannote{\lean{KmsRombergSchaGevp.Scha.threeBranchPot}, \lean{KmsRombergSchaGevp.Scha.three_branch_pairwise_nonneg}, \lean{KmsRombergSchaGevp.Scha.three_branch_pair_ratio}, \lean{KmsRombergSchaGevp.Scha.three_branch_ratio}, \lean{KmsRombergSchaGevp.Scha.threeBranchPot_ray}, \lean{KmsRombergSchaGevp.Scha.three_branch_unbounded}}
+
+\subsection{The SCHA energy}
+For a centred Gaussian with variances $s_j=1/(2\Omega_j)$ the Fermi monomials have zero mean, and the Isserlis rules and the Gaussian characteristic function give the variational energy
+\begin{equation}\label{eq:E}
+\mathcal E(s)=\sum_j\Bigl(\frac1{8s_j}+\frac{\omega_j^2}2s_j+3k_js_j^2+v_j\bigl(1-e^{-\alpha_j^2s_j/2}\bigr)\Bigr)+\frac12\sum_{i\ne j}g_{ij}s_is_j .
+\end{equation}
+We formalise $\mathcal E$ on $(0,\infty)^d$ with data $(\omega_j^2,k_j,g_{ij},v_j,\alpha_j^2)$, its one-mode part $h_1$ and gradient
+$\partial_j\mathcal E=-\frac1{8s_j^2}+\frac{\omega_j^2}2+6k_js_j+\sum_ig_{ij}s_i+\frac12v_j\alpha_j^2e^{-\alpha_j^2s_j/2}$ (for symmetric $g$ with zero diagonal).
+\leannote{\lean{KmsRombergSchaGevp.Scha.Model}, \lean{KmsRombergSchaGevp.Scha.Model.w2}, \lean{KmsRombergSchaGevp.Scha.Model.k}, \lean{KmsRombergSchaGevp.Scha.Model.g}, \lean{KmsRombergSchaGevp.Scha.Model.v}, \lean{KmsRombergSchaGevp.Scha.Model.a2}, \lean{KmsRombergSchaGevp.Scha.G}, \lean{KmsRombergSchaGevp.Scha.h1}, \lean{KmsRombergSchaGevp.Scha.h1'}, \lean{KmsRombergSchaGevp.Scha.energy}, \lean{KmsRombergSchaGevp.Scha.grad}, \lean{KmsRombergSchaGevp.Scha.hasDerivAt_h1}, \lean{KmsRombergSchaGevp.Scha.hasDerivAt_update_apply}, \lean{KmsRombergSchaGevp.Scha.hasDerivAt_energy_update}}
+
+\begin{theorem}\label{thm:exist}
+If $\omega_j^2>0$ and $k_j,g_{ij},v_j,\alpha_j^2\ge0$, then $\mathcal E$ attains its infimum on $(0,\infty)^d$.
+\end{theorem}
+\leannote{\lean{KmsRombergSchaGevp.Scha.h1_nonneg_parts}, \lean{KmsRombergSchaGevp.Scha.energy_ge_term}, \lean{KmsRombergSchaGevp.Scha.continuousOn_energy}, \lean{KmsRombergSchaGevp.Scha.exists_global_min}}
+The proof bounds $\mathcal E$ below by each single term $1/(8s_j)+\omega_j^2s_j/2$, so that a minimising point lies in a compact box $[\varepsilon,R]^d$.
+
+\begin{proposition}[gap equation]\label{prop:gap}
+With $\Omega_j=1/(2s_j)$, the equation $\partial_j\mathcal E=0$ is equivalent to
+\begin{equation}\label{eq:gap}
+\Omega_j^2=\omega_j^2+\frac{6k_j}{\Omega_j}+\sum_i\frac{g_{ij}}{\Omega_i}+v_j\alpha_j^2e^{-\alpha_j^2/(4\Omega_j)} .
+\end{equation}
+In particular every interior minimiser solves \eqref{eq:gap}.
+\end{proposition}
+\leannote{\lean{KmsRombergSchaGevp.Scha.GapEq}, \lean{KmsRombergSchaGevp.Scha.grad_eq_zero_iff_gap}, \lean{KmsRombergSchaGevp.Scha.minimizer_gap}}
+
+\begin{remark}
+The constants $6k_j/\Omega_j$ and $g_{ij}/\Omega_i$ are forced by \eqref{eq:E}: $\EE q^4=3s^2$ and $\partial_s(3ks^2)=6ks=3k/\Omega$, and the factor $2$ comes from $\partial_s(1/(8s))=-\Omega^2/2$. A gap equation with $3k_j/\Omega_j$ and $g_{ij}/(2\Omega_i)$ is not stationary for $\mathcal E$; Section~\ref{sec:numerics} shows that its fixed point has a larger energy and nonzero Hermite residuals.
+\end{remark}
+
+\subsection{Uniqueness and its failure}
+\begin{theorem}\label{thm:unique}
+Assume $\sum_j6k_jx_j^2+\sum_{i\ne j}g_{ij}x_ix_j\ge0$ for all $x$, $\alpha_j^2\ge0$ and $0\le v_j\le e^3\alpha_j^2/216$. Then $\mathcal E$ has at most one stationary point in $(0,\infty)^d$.
+\end{theorem}
+\leannote{\lean{KmsRombergSchaGevp.Scha.phi}, \lean{KmsRombergSchaGevp.Scha.phi'}, \lean{KmsRombergSchaGevp.Scha.hasDerivAt_phi}, \lean{KmsRombergSchaGevp.Scha.mul_exp_one_sub_le}, \lean{KmsRombergSchaGevp.Scha.mul_exp_one_sub_lt}, \lean{KmsRombergSchaGevp.Scha.phi'_nonneg_aux}, \lean{KmsRombergSchaGevp.Scha.phi'_pos}, \lean{KmsRombergSchaGevp.Scha.phi_strictMonoOn}, \lean{KmsRombergSchaGevp.Scha.mul_sub_pos_of_strictMonoOn}, \lean{KmsRombergSchaGevp.Scha.mul_sub_nonneg_of_strictMonoOn}, \lean{KmsRombergSchaGevp.Scha.h1'_eq}, \lean{KmsRombergSchaGevp.Scha.stationary_unique}}
+\begin{proof}[Idea]
+The one-mode part of the gradient is $\varphi(s)=-1/(8s^2)+\frac12v\alpha^2e^{-\alpha^2s/2}$ plus a term increasing in $s$. Its derivative $1/(4s^3)-\frac14v\alpha^4e^{-\alpha^2s/2}$ is positive under the bound on $v$, since $y^3e^{-y}\le27e^{-3}$ with $y=\alpha^2s/2$. Hence $(\nabla\mathcal E(s)-\nabla\mathcal E(t))\cdot(s-t)>0$ for $s\ne t$, which is impossible if both gradients vanish.
+\end{proof}
+
+Without torsion a single mode always has a unique root, even when $\omega^2<0$, because $-1/(8s^2)+\omega^2/2+6ks$ is strictly increasing.
+\leannote{\lean{KmsRombergSchaGevp.Scha.grad_fin_one}, \lean{KmsRombergSchaGevp.Scha.no_torsion_root_unique}, \lean{KmsRombergSchaGevp.Scha.continuousOn_h1'}, \lean{KmsRombergSchaGevp.Scha.root_in_Ioo}}
+Non-uniqueness therefore needs strong torsion or a negative bi-quartic coupling.
+
+\begin{example}[torsion]\label{ex:tor}
+For one mode with $\omega^2=-\frac25$, $k=\frac1{100}$, $v=1$, $\alpha^2=4$ the gradient changes sign at $s=\frac14,\frac12,2,5$, so it has three positive roots.
+\end{example}
+\leannote{\lean{KmsRombergSchaGevp.Scha.torGrad}, \lean{KmsRombergSchaGevp.Scha.exp_four_gt}, \lean{KmsRombergSchaGevp.Scha.torGrad_quarter}, \lean{KmsRombergSchaGevp.Scha.torGrad_half}, \lean{KmsRombergSchaGevp.Scha.torGrad_two}, \lean{KmsRombergSchaGevp.Scha.torGrad_five}, \lean{KmsRombergSchaGevp.Scha.torsion_three_roots}}
+
+\begin{example}[symmetry breaking]\label{ex:two}
+For two modes with $\omega^2=-\frac12$, $k=\frac1{96}$ and $g_{12}=\frac5{32}>6k$, the points $(1,2)$ and $(2,1)$ and a symmetric point $(r,r)$ with $7r^3-8r^2-4=0$, $r\in(\frac75,2)$, are stationary. At $(r,r)$ the curvature $(4r^3)^{-1}+6k-g$ along $(1,-1)$ is negative.
+\end{example}
+\leannote{\lean{KmsRombergSchaGevp.Scha.twoMode}, \lean{KmsRombergSchaGevp.Scha.twoMode_grad}, \lean{KmsRombergSchaGevp.Scha.twoMode_root_asym}, \lean{KmsRombergSchaGevp.Scha.twoMode_root_asym'}, \lean{KmsRombergSchaGevp.Scha.twoMode_sym_poly}, \lean{KmsRombergSchaGevp.Scha.twoMode_root_sym}, \lean{KmsRombergSchaGevp.Scha.two_mode_three_roots}}
+
+\begin{proposition}\label{prop:asym}
+If two modes with equal parameters $(\omega^2,k,g)$, $k\ge0$, have a stationary point $(a,b)$ with $a\ne b$, then $g-6k=(a+b)/(8a^2b^2)$ and $\omega^2=-(4ab)^{-1}-12k(a+b)$. In particular $\omega^2<0$ and $g>6k$: symmetry breaking needs a double well.
+\end{proposition}
+\leannote{\lean{KmsRombergSchaGevp.Scha.asymmetric_root_forces}, \lean{KmsRombergSchaGevp.Scha.asymmetric_root_needs_double_well}}
+
+\subsection{Brillouin decoupling}
+Let $V_{\mathrm{res}}=V-\sum_j\frac12\Omega_j^2q_j^2-c$ with $c$ chosen so that $\mathcal E=\sum_j\Omega_j/2+\EE_\Phi V_{\mathrm{res}}+c$.
+\begin{theorem}\label{thm:brillouin}
+For every positive $s$ the Gaussian mean of $V_{\mathrm{res}}$ is zero. For each $j$, the two-quantum matrix element $\EE_\Phi[(q_j^2/s_j-1)V_{\mathrm{res}}]$ equals $2s_j\partial_j\mathcal E(s)$. So it vanishes for all $j$ exactly at stationary points of $\mathcal E$, and in particular at the SCHA minimiser.
+\end{theorem}
+\leannote{\lean{KmsRombergSchaGevp.Scha.potMean}, \lean{KmsRombergSchaGevp.Scha.energy_eq_kinetic_add}, \lean{KmsRombergSchaGevp.Scha.residualMean}, \lean{KmsRombergSchaGevp.Scha.potMean_residual_zero}, \lean{KmsRombergSchaGevp.Scha.hermiteMoment}, \lean{KmsRombergSchaGevp.Scha.hermiteResidual}, \lean{KmsRombergSchaGevp.Scha.hermiteResidual_eq}, \lean{KmsRombergSchaGevp.Scha.hermite_decoupling_iff}, \lean{KmsRombergSchaGevp.Scha.brillouin_at_stationary}}
+In the formalisation the Gaussian moments of the monomials and the cosine enter through their closed forms ($\EE q^2=s$, $\EE q^4=3s^2$, $\EE[(q^2/s-1)q^4]=12s^2$, and the Debye--Waller factor). The Debye--Waller identity itself is proved from the Gaussian characteristic function in Theorem~\ref{thm:dw}. The one-quantum element $\EE_\Phi[q_aV_{\mathrm{res}}]=f_{ab}s_as_b$ does not vanish when a Fermi term is present; a centred Gaussian cannot absorb it.
+
+\section{The Kac--Murdock--Szeg\H{o} covariance}\label{sec:kms}
+After the Doob transform by $\Phi$, mode $j$ on the grid $\tau=\beta/n$ is a stationary Gaussian chain with covariance
+\[
+C_{ss'}=\frac{\rho^{|s-s'|}}{2\Omega},\qquad\rho=e^{-\Omega\tau},\qquad s,s'=0,\dots,n .
+\]
+\leannote{\lean{KmsRombergSchaGevp.Kms.rp}, \lean{KmsRombergSchaGevp.Kms.rp_eq_pow}, \lean{KmsRombergSchaGevp.Kms.kms}}
+
+\begin{theorem}\label{thm:kms}
+Let $n\ge1$, $\Omega\ne0$ and $\rho^2\ne1$. Put $c=2\Omega/(1-\rho^2)$. The inverse of $C$ is the tridiagonal matrix $T$ with diagonal $(c,c(1+\rho^2),\dots,c(1+\rho^2),c)$ and off-diagonal entries $-c\rho$. Moreover $T=B^\top DB$ with $B$ unit lower bidiagonal (entries $-\rho$ below the diagonal) and $D=\diag(2\Omega,c,\dots,c)$, and
+\[
+\det T=2\Omega\,c^n,\qquad\det C=\frac{(1-\rho^2)^n}{(2\Omega)^{n+1}} .
+\]
+For $\Omega>0$ and $0\le\rho<1$ both matrices are positive definite.
+\end{theorem}
+\leannote{\lean{KmsRombergSchaGevp.Kms.cc}, \lean{KmsRombergSchaGevp.Kms.diagT}, \lean{KmsRombergSchaGevp.Kms.tN}, \lean{KmsRombergSchaGevp.Kms.tri}, \lean{KmsRombergSchaGevp.Kms.sum_range_shift_down}, \lean{KmsRombergSchaGevp.Kms.sum_range_shift_up}, \lean{KmsRombergSchaGevp.Kms.row_identity}, \lean{KmsRombergSchaGevp.Kms.tri_mul_kms}, \lean{KmsRombergSchaGevp.Kms.kms_mul_tri}, \lean{KmsRombergSchaGevp.Kms.bid}, \lean{KmsRombergSchaGevp.Kms.dN}, \lean{KmsRombergSchaGevp.Kms.dg}, \lean{KmsRombergSchaGevp.Kms.factor_entry}, \lean{KmsRombergSchaGevp.Kms.tri_eq_factor}, \lean{KmsRombergSchaGevp.Kms.bid_lower}, \lean{KmsRombergSchaGevp.Kms.det_bid}, \lean{KmsRombergSchaGevp.Kms.det_tri}, \lean{KmsRombergSchaGevp.Kms.det_kms}, \lean{KmsRombergSchaGevp.Kms.quadForm_tri}, \lean{KmsRombergSchaGevp.Kms.bid_mulVec_zero}, \lean{KmsRombergSchaGevp.Kms.bid_mulVec_succ}, \lean{KmsRombergSchaGevp.Kms.quadForm_tri_explicit}, \lean{KmsRombergSchaGevp.Kms.tri_posDef}, \lean{KmsRombergSchaGevp.Kms.kms_posDef}}
+The quadratic form $x^\top Tx=2\Omega x_0^2+c\sum_{s\ge1}(x_s-\rho x_{s-1})^2$ is the OU transition density written as a Markov chain. The Karhunen--Lo\`eve (KL) basis on a grid consists of the eigenvectors of $C$, and the leading eigenvectors of $C$ on the grids $n,2n,4n$ sample the same continuum eigenfunctions at different resolutions. This is what the mode-locked coupling exploits.
+
+The Toeplitz structure belongs to the stationary process. The Brownian or OU bridge pinned at both ends, used in finite-temperature path integrals, does not have it.
+\begin{example}\label{ex:bridge}
+For $\Omega=\rho=\frac12$ and $n=4$, conditioning $C$ on the end slices $\{0,4\}$ gives a covariance whose entries $(1,1)$ and $(2,2)$ are $189/255$ and $225/255$. The bridge is not Toeplitz, while $C_{r+1,s+1}=C_{rs}$.
+\end{example}
+\leannote{\lean{KmsRombergSchaGevp.Kms.bb}, \lean{KmsRombergSchaGevp.Kms.bbInv}, \lean{KmsRombergSchaGevp.Kms.bb_mul_bbInv}, \lean{KmsRombergSchaGevp.Kms.bbInv_eq}, \lean{KmsRombergSchaGevp.Kms.bridge}, \lean{KmsRombergSchaGevp.Kms.bridge_eq_kms}, \lean{KmsRombergSchaGevp.Kms.bridge_one_one}, \lean{KmsRombergSchaGevp.Kms.bridge_two_two}, \lean{KmsRombergSchaGevp.Kms.kms_toeplitz}, \lean{KmsRombergSchaGevp.Kms.bridge_not_toeplitz}}
+
+\subsection{The projective estimator}
+Write $\Phi=\sum_kc_k^{1/2}\psi_k$ in eigenstates with energies $E_k$ and weights $c_k\ge0$. Then $E_{\mathrm{proj}}(\beta)=\langle\Phi|He^{-\beta H}|\Phi\rangle/\langle\Phi|e^{-\beta H}|\Phi\rangle$.
+\begin{theorem}\label{thm:proj}
+If $c_{i_0}>0$ and $E_{i_0}$ is minimal, then $E_{\mathrm{proj}}(\beta)\ge E_{i_0}$ and $\frac{d}{d\beta}E_{\mathrm{proj}}=-\Var_{p(\beta)}(E)\le0$ with $p_k(\beta)\propto c_ke^{-\beta E_k}$; the variance vanishes only if $p(\beta)$ charges a single energy. If every charged level above $E_{i_0}$ lies at least $\Delta$ higher, then
+\[
+0\le E_{\mathrm{proj}}(\beta)-E_{i_0}\le\frac{\sum_kc_k(E_k-E_{i_0})}{c_{i_0}}\,e^{-\beta\Delta}.
+\]
+If $E$ is ordered and $c_1=0$ (for instance by parity), the rate is $E_2-E_0$.
+\end{theorem}
+\leannote{\lean{KmsRombergSchaGevp.Kms.zf}, \lean{KmsRombergSchaGevp.Kms.nf}, \lean{KmsRombergSchaGevp.Kms.sf}, \lean{KmsRombergSchaGevp.Kms.proj}, \lean{KmsRombergSchaGevp.Kms.projVar}, \lean{KmsRombergSchaGevp.Kms.zf_pos}, \lean{KmsRombergSchaGevp.Kms.proj_ge_ground}, \lean{KmsRombergSchaGevp.Kms.hasDerivAt_zf}, \lean{KmsRombergSchaGevp.Kms.hasDerivAt_nf}, \lean{KmsRombergSchaGevp.Kms.hasDerivAt_proj}, \lean{KmsRombergSchaGevp.Kms.var_pair_identity}, \lean{KmsRombergSchaGevp.Kms.projVar_eq}, \lean{KmsRombergSchaGevp.Kms.projVar_nonneg}, \lean{KmsRombergSchaGevp.Kms.projVar_pos_iff}, \lean{KmsRombergSchaGevp.Kms.proj_decay}, \lean{KmsRombergSchaGevp.Kms.parity_selected_decay}}
+
+\section{Romberg extrapolation and tail closures}\label{sec:romberg}
+Let $R(Y_1,Y_2,Y_3)=(64Y_3-20Y_2+Y_1)/45$, with $Y_1$ on the coarsest grid $4\tau$ and $Y_3$ on the finest grid $\tau$. The weights sum to $1$.
+\leannote{\lean{KmsRombergSchaGevp.Romberg.romberg}, \lean{KmsRombergSchaGevp.Romberg.romberg_weights}, \lean{KmsRombergSchaGevp.Romberg.romberg_const}}
+
+\begin{theorem}\label{thm:bias}
+If $E(h)=E_\star+a_2h^2+a_4h^4+r(h)$, then $R(E(4\tau),E(2\tau),E(\tau))-E_\star=(64r(\tau)-20r(2\tau)+r(4\tau))/45$. For $r(h)=a_6h^6$ the residual is $64a_6\tau^6=a_6(4\tau)^6/64$.
+\end{theorem}
+\leannote{\lean{KmsRombergSchaGevp.Romberg.romberg_bias}, \lean{KmsRombergSchaGevp.Romberg.romberg_sixth}, \lean{KmsRombergSchaGevp.Romberg.romberg_split}}
+The leading remaining error is $+64a_6\tau^6$, with the same sign as the sixth-order Trotter term.
+
+\begin{theorem}[independent levels]\label{thm:indep}
+If $Y_1,Y_2,Y_3$ are pairwise independent and square integrable, then $\Var R=(4096\Var Y_3+400\Var Y_2+\Var Y_1)/2025$. If every $\Var Y_i\ge\sigma^2$, then $\Var R\ge\frac{4497}{2025}\sigma^2>2.22\,\sigma^2$.
+\end{theorem}
+\leannote{\lean{KmsRombergSchaGevp.Romberg.wts}, \lean{KmsRombergSchaGevp.Romberg.romberg_eq_sum}, \lean{KmsRombergSchaGevp.Romberg.romberg_var_indep}, \lean{KmsRombergSchaGevp.Romberg.romberg_var_indep_ge}, \lean{KmsRombergSchaGevp.Romberg.inflation_gt}}
+
+\begin{theorem}[coupled levels]\label{thm:coupled}
+For square-integrable $Y_1,Y_2,Y_3$ on one probability space and any constants $m_1,m_2$,
+\[
+\sqrt{\Var R}\le\sqrt{\Var Y_3}+\tfrac{20}{45}\,\|Y_2-Y_3-m_2\|_{L^2}+\tfrac1{45}\,\|Y_1-Y_3-m_1\|_{L^2}.
+\]
+\end{theorem}
+\leannote{\lean{KmsRombergSchaGevp.Romberg.covariance_sq_le}, \lean{KmsRombergSchaGevp.Romberg.sqrt_variance_add_le}, \lean{KmsRombergSchaGevp.Romberg.sqrt_variance_const_mul}, \lean{KmsRombergSchaGevp.Romberg.variance_le_sq_dev}, \lean{KmsRombergSchaGevp.Romberg.romberg_coupled}}
+In words, Romberg costs no variance as long as the levels differ by little in $L^2$ after removing their mean shift. The mode-locked construction aims at exactly this. Each mode's leading KL coordinates on the grids $n,2n,4n$ are driven by the same normal deviates from one randomly shifted rank-one lattice, with the eigenvector signs aligned to the finest grid. The tail coordinates, which differ between grids, are integrated in closed form.
+
+\begin{theorem}[Debye--Waller]\label{thm:dw}
+If $X\sim\mathcal N(0,\sigma^2)$, then $\EE[1-\cos(\alpha(u+X))]=1-e^{-\alpha^2\sigma^2/2}\cos(\alpha u)$.
+\end{theorem}
+\leannote{\lean{KmsRombergSchaGevp.Romberg.integrable_cexp_mul_I}, \lean{KmsRombergSchaGevp.Romberg.integrable_cos_shift}, \lean{KmsRombergSchaGevp.Romberg.debye_waller}}
+This gives the tail average of the torsional terms. Polynomial terms are averaged by the Isserlis rules.
+
+Let $S$ be the tail part of the action. The first-order (Jensen) closure replaces $\EE e^{-S}$ by $e^{-\EE S}$, and the second-order closure by $e^{-\EE S+\frac12\Var S}$.
+\begin{theorem}\label{thm:cumulant}
+$e^{-\EE S}\le\EE e^{-S}$ whenever both sides are integrable. The second-cumulant closure has no sign. For $S=\pm1$ with probability $\frac12$ each, the mean is $0$, the variance $1$, and $\EE e^{-S}=\cosh1<e^{1/2}$. For $S=-3$ with probability $\frac1{10}$ and $S=\frac13$ with probability $\frac9{10}$, the mean is $0$, the variance $1$, and $\EE e^{-S}>e^{1/2}$.
+\end{theorem}
+\leannote{\lean{KmsRombergSchaGevp.Romberg.jensen_exp}, \lean{KmsRombergSchaGevp.Romberg.cumulant_overshoot}, \lean{KmsRombergSchaGevp.Romberg.cumulant_undershoot}}
+The Jensen closure thus never overestimates the tail weight of a path. The second-order closure can err either way, depending on the third and higher cumulants. The inequality concerns path weights; it does not by itself make the reduced energy estimator an upper bound (Section~\ref{sec:limits}).
+
+\section{Per-level GEVP bounds and the Fermi block}\label{sec:gevp}
+Let $H$ have eigenvalues $E_0\le\dots\le E_{N-1}$, let $V$ map coefficient vectors of a trial basis into the eigenbasis, and let $C(\beta)_{xy}=\sum_ie^{-\beta E_i}(Vx)_i(Vy)_i$.
+\leannote{\lean{KmsRombergSchaGevp.Gevp.corr}, \lean{KmsRombergSchaGevp.Gevp.corr_comm}, \lean{KmsRombergSchaGevp.Gevp.corr_sum_left}}
+
+\begin{theorem}\label{thm:gevp}
+Let $\beta_1<\beta_2$. Let $u_0,\dots,u_k$ be $C(\beta_1)$-orthonormal and diagonalise $C(\beta_2)$ with eigenvalues $\Lambda_0\ge\dots\ge\Lambda_k$. Then $\Lambda_k\le e^{-(\beta_2-\beta_1)E_k}$, and if $\Lambda_k>0$,
+\[
+\widehat E_k=-\frac{\ln\Lambda_k}{\beta_2-\beta_1}\ge E_k .
+\]
+\end{theorem}
+\leannote{\lean{KmsRombergSchaGevp.Gevp.gevp_level_bound}, \lean{KmsRombergSchaGevp.Gevp.gevp_energy_bound}}
+\begin{proof}[Idea]
+Some nonzero combination of $u_0,\dots,u_k$ is orthogonal, after the map $e^{-\beta_1H/2}V$, to the first $k$ eigenvectors. On it the Rayleigh quotient of $C(\beta_2)$ against $C(\beta_1)$ is at most $e^{-(\beta_2-\beta_1)E_k}$, and that quotient is at least $\Lambda_k$. This is the Hylleraas--Undheim--MacDonald argument for the transfer matrix $e^{-(\beta_2-\beta_1)H}$.
+\end{proof}
+
+Differences $\widehat E_1-\widehat E_0$ are not bounded in either direction.
+\begin{example}\label{ex:gap}
+Take $E=(0,1,4)$ and $\beta_1=0$, $\beta_2=1$. With trial vectors $e_0+e_2$ and $e_1$ the estimated gap is $1+\ln((1+e^{-4})/2)<1$. With trial vectors $e_0$ and $e_1+e_2$ it is $-\ln((e^{-1}+e^{-4})/2)>1$. The exact gap is $1$.
+\end{example}
+\leannote{\lean{KmsRombergSchaGevp.Gevp.E3}, \lean{KmsRombergSchaGevp.Gevp.VA}, \lean{KmsRombergSchaGevp.Gevp.VB}, \lean{KmsRombergSchaGevp.Gevp.corrA}, \lean{KmsRombergSchaGevp.Gevp.corrB}, \lean{KmsRombergSchaGevp.Gevp.exp_neg_one_lt_half}, \lean{KmsRombergSchaGevp.Gevp.gap_example_under}, \lean{KmsRombergSchaGevp.Gevp.gap_example_over}}
+
+\subsection{The deperturbed Fermi block}
+For a Fermi pair $|1_a\rangle$, $|2_b\rangle$ with deperturbed levels $\varepsilon_1,\varepsilon_2$ and coupling $W\ne0$, the second-order shift $\varepsilon_1+W^2/(\varepsilon_1-\varepsilon_2)$ diverges as the detuning tends to $0$ from either side. The $2\times2$ block $\bigl(\begin{smallmatrix}\varepsilon_1&W\\W&\varepsilon_2\end{smallmatrix}\bigr)$ has eigenvalues
+$\varepsilon_\pm=\frac{\varepsilon_1+\varepsilon_2}2\pm\sqrt{\bigl(\frac{\varepsilon_1-\varepsilon_2}2\bigr)^2+W^2}$.
+\begin{theorem}\label{thm:fermi}
+$\varepsilon_\pm$ are the roots of the characteristic polynomial, $\varepsilon_++\varepsilon_-=\varepsilon_1+\varepsilon_2$, $\varepsilon_+-\varepsilon_-\ge2|W|$ with equality at zero detuning. For $\Delta=\varepsilon_1-\varepsilon_2>0$,
+$\varepsilon_1+W^2/\Delta-W^4/\Delta^3\le\varepsilon_+\le\varepsilon_1+W^2/\Delta$.
+\end{theorem}
+\leannote{\lean{KmsRombergSchaGevp.Gevp.rspt2_diverges}, \lean{KmsRombergSchaGevp.Gevp.halfGap}, \lean{KmsRombergSchaGevp.Gevp.epsPlus}, \lean{KmsRombergSchaGevp.Gevp.epsMinus}, \lean{KmsRombergSchaGevp.Gevp.halfGap_sq}, \lean{KmsRombergSchaGevp.Gevp.fermi_charpoly}, \lean{KmsRombergSchaGevp.Gevp.fermi_trace}, \lean{KmsRombergSchaGevp.Gevp.fermi_gap_ge}, \lean{KmsRombergSchaGevp.Gevp.fermi_gap_at_zero}, \lean{KmsRombergSchaGevp.Gevp.fermi_taylor}}
+
+\section{Numerical stand}\label{sec:numerics}
+Energies are in units of $200\,\mathrm{cm}^{-1}$ inside the code and are reported in $\mathrm{cm}^{-1}$. The six-mode system has $\omega=(602,300,220,510,380,1480)\,\mathrm{cm}^{-1}$, $k=(0.06,0.14,0.18,0.08,0.12,0.04)$, $g_{ij}=0.085/\sqrt{(i+1)(j+1)}$, Fermi terms $f_{0,1}=0.34$ and $f_{3,2}=0.22$, and torsions $(v,\alpha)=(0.48,1.55)$ on mode $2$ and $(0.38,1.45)$ on mode $4$ (modes numbered from $0$). The Fermi pair $(0,1)$ is detuned by $2\,\mathrm{cm}^{-1}$ in the bare frequencies.
+
+Exact energies come from sparse Lanczos in the harmonic basis of the SCHA frequencies, truncated at total quantum number $N_{\max}$. One-body operators are built exactly in a padded basis and then truncated. The reduced path-integral estimator samples $a$ active KL coordinates, chosen as the $a$ largest KL variances over all modes, on the grids $8,16,32$ with a common Korobov lattice. The remaining coordinates are integrated by the Jensen or second-cumulant closure, the latter with the derivatives of the tail-averaged potential, diagonally in the modes. Both ends of the path carry half weight in the action, and the energy is the mixed estimator at the two end slices.
+
+%% BEGIN GENERATED:numerics
+The script (NumPy and SciPy on one thread, seed $20261228$) writes \code{scripts/kms_romberg_scha_gevp_verification.json}; two runs give byte-identical output, and all checks pass (\code{all_ok} is true).
+\subsection*{C1: SCHA roots, coercivity and decoupling}
+For the six-mode system with the torsion amplitudes lowered to $0.95\,e^3\alpha_j^2/216$, the smallest eigenvalue of $6\diag(k)+G$ is $0.230$. Of $200$ random starts, 144 converge, and all of them to the same root (spread $2.4\cdot10^{-14}$), where the Hessian has smallest eigenvalue $7.95$. Example~\ref{ex:two} has exactly three roots on a $25\times25$ grid of starts, $(1,2)$, $(2,1)$ and $(r,r)$ with $r=1.424471$. In Example~\ref{ex:tor} the gradient changes sign 3 times on $(0.05,20)$, at $s=0.4326$, $1.0250$, $3.4739$ (curvatures $1.464$, $-0.223$, $0.062$), while the same mode without torsion has 1 sign change. On the ray of Example~\ref{ex:three}, $V=-15000$ at $t=10$. At the six-mode SCHA minimiser ($\mathcal E=1831.6276\,\mathrm{cm}^{-1}$), $60$-point Gauss--Hermite quadrature of every one- and two-body term gives $|\EE_\Phi V_{\mathrm{res}}|=1.0\cdot10^{-15}$, Hermite residuals at most $5.5\cdot10^{-16}$ and a gap-equation residual of $3.6\cdot10^{-15}$. The Fermi tadpoles $\EE_\Phi[q_aV_{\mathrm{res}}]$ are $0.0166$ and $0.0128$. The fixed point of the half-constant gap equation has energy $1832.3563\,\mathrm{cm}^{-1}$, gradient $0.190$ and Hermite residual $0.124$.
+\subsection*{C2: one torsional mode}
+One mode with $\omega=200\,\mathrm{cm}^{-1}$, $k=0.08$ and $(v,\alpha)=(0.35,1.3)$ has SCHA frequency $\Omega=1.3379$ (code units). At $\beta=6$ the exact projective energy is $129.886951\,\mathrm{cm}^{-1}$, equal to $E_0$ to the digits shown. The discretised path integral is evaluated deterministically by transfer-operator quadrature on $1400$ points, with these errors in $\mathrm{cm}^{-1}$:
+\begin{center}\small\begin{tabular}{ccccc}\toprule $n=8$ & $16$ & $32$ & $64$ & $128$\\\midrule
+$-4.1\cdot10^{-2}$ & $-1.3\cdot10^{-2}$ & $-3.4\cdot10^{-3}$ & $-8.6\cdot10^{-4}$ & $-2.2\cdot10^{-4}$\\
+\bottomrule\end{tabular}\end{center}
+The ratio of the $32$- and $64$-slice errors is $3.930$, consistent with $O(\tau^2)$. The Romberg errors are $R(8,16,32)$: $-9.5\cdot10^{-5}$, $R(16,32,64)$: $-2.4\cdot10^{-6}$, $R(32,64,128)$: $-4.3\cdot10^{-8}$; consecutive ratios $40.1$ and $54.9$ approach $64$ from below, and at the finest triple the Romberg error is $2.0\cdot10^{-4}$ times the raw $128$-slice error. With the 9 leading KL coordinates on a shifted Korobov lattice of 4093 points (64 shifts) and the Jensen closure, the mode-locked levels have correlations $0.879$ ($8$/$16$) and $0.9961$ ($16$/$32$). $\Var R/\Var E_{32}$ is $0.744$ when the levels are locked and $2.498$ when they are driven by independent shifts (Theorem~\ref{thm:indep}: $\ge2.22$ for equal variances).
+\subsection*{C3: six modes}
+Lanczos gives $E_0=1831.12676\,\mathrm{cm}^{-1}$ with 38760 states ($N_{\max}=14$); with 18564 states ($N_{\max}=12$) it differs by $1.9\cdot10^{-7}$. The SCHA energy $1831.6276$ is an upper bound. The Fermi pair appears at $607.739$ and $694.232\,\mathrm{cm}^{-1}$ above $E_0$, with $|1_a\rangle$ weight fractions $0.983$ and $0.017$. Second-order Rayleigh--Schr\"odinger perturbation theory about the bare frequencies (detuning $2.0\,\mathrm{cm}^{-1}$, $W=13.06$) puts the $1_a$ level at $693.87$, an error of $86.1$. The deperturbed $2\times2$ block gives $605.97$ and $675.33$, with errors $1.77$ on the $1_a$ level and $18.9$ at most. About the SCHA frequencies (detuning $-62.2$) the errors drop to $0.69$ for second order and $0.16$ for the block (at most $2.95$). For the GEVP with $\beta_1=1$, $\beta_2=2$ (code units) on $\{|0\rangle,|1_a\rangle,|2_b\rangle\}$ the estimates $1831.129$, $2438.87$, $2525.31$ lie above $E_0,E_1,E_2=1831.127$, $2160.056$, $2164.922$. On $|0\rangle$ and the one-quantum states of the three softest modes they are $1831.1303$, $2160.0736$, $2164.9386$, $2261.0152$ against $1831.1268$, $2160.0561$, $2164.9219$, $2261.0116$. The estimated gap $328.943$ against $328.929$ carries no guarantee (Example~\ref{ex:gap}). The path-integral estimates at $\beta=4$ use $12$ replicates of 8192 paths ($8191$ lattice points for the reduced estimators). The table gives bias $\pm$ standard error of the mean, and root-mean-square error against Lanczos, in $\mathrm{cm}^{-1}$; $a$ is the number of active coordinates.
+\begin{center}\small\begin{tabular}{lcc}\toprule estimator & bias & RMSE\\\midrule
+free Wiener, $n=32$ & $+233.4\pm106.7$ & $424.0$\\
+Doob--OU, left point, $n=16$ & $+0.291\pm0.042$ & $0.322$\\
+Jensen, $a=22$, $n=32$ & $+0.135\pm0.015$ & $0.144$\\
+Jensen, $a=22$, Romberg & $+0.166\pm0.014$ & $0.172$\\
+cumulant, $a=22$, $n=32$ & $+0.123\pm0.020$ & $0.139$\\
+cumulant, $a=22$, Romberg & $+0.155\pm0.017$ & $0.165$\\
+cumulant, $a=32$, $n=32$ & $+0.013\pm0.029$ & $0.096$\\
+cumulant, $a=32$, Romberg & $+0.045\pm0.025$ & $0.094$\\
+untruncated, Romberg & $+0.019\pm0.065$ & $0.217$\\
+\bottomrule\end{tabular}\end{center}
+\subsection*{C4: fifty modes in ten blocks}
+The ten five-mode blocks each contain one Fermi pair, a second cubic term, a torsion and quartic couplings. Their frequencies span $220$--$3350\,\mathrm{cm}^{-1}$. Blockwise Lanczos with $N_{\max}=16$ and $18$ agrees to $8.3\cdot10^{-9}$, and the exact fifty-mode energy is $E_0=57239.4209\,\mathrm{cm}^{-1}$ (SCHA: $57240.191$). The path-integral runs treat all fifty modes together, without the block structure, in a path space of dimension 1650, with $8$ replicates of $4093$ points ($4096$ paths for Doob--OU):
+\begin{center}\small\begin{tabular}{lcc}\toprule estimator & bias & RMSE\\\midrule
+Doob--OU, left point, $n=16$ & $+0.106\pm0.143$ & $0.392$\\
+Jensen, $a=32$, Romberg & $+0.085\pm0.015$ & $0.094$\\
+cumulant, $a=32$, Romberg & $+0.145\pm0.032$ & $0.168$\\
+cumulant, $a=64$, Romberg & $+0.044\pm0.057$ & $0.156$\\
+\bottomrule\end{tabular}\end{center}
+\subsection*{C5: fifty modes with all couplings}
+The six-mode system is extended by $44$ modes from $340$ to $3350\,\mathrm{cm}^{-1}$, six further Fermi terms and four torsions, with all 1225 bi-quartic couplings nonzero. The untruncated mode-locked Romberg estimate (all coordinates sampled, no closure; $16$ replicates of $8192$ paths) is $42486.679\pm0.050\,\mathrm{cm}^{-1}$ (SCHA: $42487.192$). Against it, the $32$-coordinate Romberg estimates ($8$ replicates of $4093$ lattice points) differ by $+0.273\pm0.007$ (cumulant) and $+0.275\pm0.007$ (Jensen). This truncation and closure bias is resolved well outside the reference error; here the second cumulant removes almost none of it.
+%% END GENERATED:numerics
+
+\section{Scope and corrections}\label{sec:limits}
+\begin{enumerate}[leftmargin=2em]
+\item \emph{Normalisation.} The gap equation \eqref{eq:gap} has $6k_j/\Omega_j$ and $g_{ij}/\Omega_i$. The version with half these constants is not stationary for \eqref{eq:E} and is $0.73\,\mathrm{cm}^{-1}$ worse in energy for the six-mode system.
+\item \emph{Uniqueness.} The hypothesis $v_j\le e^3\alpha_j^2/216$ of Theorem~\ref{thm:unique} fails for the six-mode torsions ($0.48>0.22$ and $0.38>0.20$). Uniqueness is checked there numerically; C1 tests the theorem on a copy with reduced $v_j$. A single double well without torsion always has a unique SCHA root; non-uniqueness needs torsion or $g>6k$ together with $\omega^2<0$ (Proposition~\ref{prop:asym}).
+\item \emph{Existence} (Theorem~\ref{thm:exist}) is formalised only for positive $\omega_j^2$ and nonnegative couplings, not for copositive coupling matrices.
+\item \emph{Brillouin decoupling} is formalised with the Gaussian moments entered in closed form, except the Debye--Waller identity, which is proved from the Gaussian law. One-quantum decoupling fails for Fermi terms.
+\item \emph{Mode locking} is a numerical mechanism. Theorem~\ref{thm:coupled} turns $L^2$ closeness of the levels into a variance bound, but the closeness itself, and any rate such as $1-O(n^{-2})$ for the correlation, is not proved. In C2 the correlation between the $16$- and $32$-slice levels is $0.996$, and between $8$ and $16$ it is $0.88$.
+\item \emph{Romberg rate.} The bias identity is exact, but at $n=8,\dots,128$ the ratio of consecutive Romberg errors is $40$ to $55$, not yet the asymptotic $64$.
+\item \emph{Upper bounds.} The Jensen inequality bounds path weights. The reduced energy estimator at finite $\beta$ is not proved to be an upper bound. In all runs below the Jensen estimates lie above the exact or reference energy, which is consistent with but does not establish such a bound. The second-cumulant closure has no sign (Theorem~\ref{thm:cumulant}).
+\item \emph{Romberg and closures.} Truncation and closure biases depend on the grid but not as $a_2\tau^2+a_4\tau^4$, so Romberg can increase them. In C3 with $22$ active coordinates the Romberg value is farther from the exact energy than the finest level.
+\end{enumerate}
+
+\section*{Reproducibility}
+The Lean library \code{KmsRombergSchaGevp} builds with Lean v4.36.0 and Mathlib v4.36.0. Every declaration depends at most on \code{propext}, \code{Classical.choice} and \code{Quot.sound}, as printed by \code{AxiomAudit.lean}. The stand is \code{scripts/verify_kms_romberg_scha_gevp.py}.
+
+\begin{thebibliography}{99}
+\bibitem{Barone2005} V.~Barone, \emph{Anharmonic vibrational properties by a fully automated second-order perturbative approach}, J. Chem. Phys. \textbf{122} (2005), 014108. \doi{10.1063/1.1824881}
+\bibitem{BernuCeperleyLester1990} B.~Bernu, D.~M.~Ceperley, W.~A.~Lester, \emph{The calculation of excited states with quantum Monte Carlo. II. Vibrational excited states}, J. Chem. Phys. \textbf{93} (1990), 552--561. \doi{10.1063/1.459555}
+\bibitem{Bianco2017} R.~Bianco, I.~Errea, L.~Paulatto, M.~Calandra, F.~Mauri, \emph{Second-order structural phase transitions, free energy curvature, and temperature-dependent anharmonic phonons in the self-consistent harmonic approximation: theory and stochastic implementation}, Phys. Rev. B \textbf{96} (2017), 014111. \doi{10.1103/PhysRevB.96.014111}
+\bibitem{Blossier2009} B.~Blossier, M.~Della Morte, G.~von Hippel, T.~Mendes, R.~Sommer, \emph{On the generalized eigenvalue method for energies and matrix elements in lattice field theory}, J. High Energy Phys. \textbf{2009}(04) (2009), 094. \doi{10.1088/1126-6708/2009/04/094}
+\bibitem{BowmanCarterHuang2003} J.~M.~Bowman, S.~Carter, X.~Huang, \emph{MULTIMODE: a code to calculate rovibrational energies of polyatomic molecules}, Int. Rev. Phys. Chem. \textbf{22} (2003), 533--549. \doi{10.1080/0144235031000124163}
+\bibitem{CeperleyBernu1988} D.~M.~Ceperley, B.~Bernu, \emph{The calculation of excited state properties with quantum Monte Carlo}, J. Chem. Phys. \textbf{89} (1988), 6316--6328. \doi{10.1063/1.455398}
+\bibitem{Christiansen2007} O.~Christiansen, \emph{Vibrational structure theory: new vibrational wave function methods for calculation of anharmonic vibrational energies and vibrational contributions to molecular properties}, Phys. Chem. Chem. Phys. \textbf{9} (2007), 2942--2953. \doi{10.1039/b618764a}
+\bibitem{DaviesSimon1984} E.~B.~Davies, B.~Simon, \emph{Ultracontractivity and the heat kernel for Schr\"odinger operators and Dirichlet Laplacians}, J. Funct. Anal. \textbf{59} (1984), 335--395. \doi{10.1016/0022-1236(84)90076-4}
+\bibitem{Doob1957} J.~L.~Doob, \emph{Conditional Brownian motion and the boundary limits of harmonic functions}, Bull. Soc. Math. France \textbf{85} (1957), 431--458. \doi{10.24033/bsmf.1494}
+\bibitem{GeorgescuJitomirskayaMandelshtam2013} I.~Georgescu, S.~E.~Jitomirskaya, V.~A.~Mandelshtam, \emph{On the ground state calculation of a many-body system using a self-consistent basis and quasi-Monte Carlo: an application to water hexamer}, J. Chem. Phys. \textbf{139} (2013), 204104. \doi{10.1063/1.4829836}
+\bibitem{GeorgescuMandelshtam2012} I.~Georgescu, V.~A.~Mandelshtam, \emph{Self-consistent phonons revisited. I. The role of thermal versus quantum fluctuations on structural transitions in large Lennard-Jones clusters}, J. Chem. Phys. \textbf{137} (2012), 144106. \doi{10.1063/1.4754819}
+\bibitem{Hooton1955} D.~J.~Hooton, \emph{A new treatment of anharmonicity in lattice thermodynamics: I}, Philos. Mag. \textbf{46} (1955), 422--432. \doi{10.1080/14786440408520575}
+\bibitem{HylleraasUndheim1930} E.~A.~Hylleraas, B.~Undheim, \emph{Numerische Berechnung der 2S-Terme von Ortho- und Par-Helium}, Z. Phys. \textbf{65} (1930), 759--772. \doi{10.1007/BF01397263}
+\bibitem{Isserlis1918} L.~Isserlis, \emph{On a formula for the product-moment coefficient of any order of a normal frequency distribution in any number of variables}, Biometrika \textbf{12} (1918), 134--139. \doi{10.1093/biomet/12.1-2.134}
+\bibitem{KacMurdockSzego1953} M.~Kac, W.~L.~Murdock, G.~Szeg\H{o}, \emph{On the eigen-values of certain Hermitian forms}, J. Rational Mech. Anal. \textbf{2} (1953), 767--800. \doi{10.1512/iumj.1953.2.52034}
+\bibitem{LuscherWolff1990} M.~L\"uscher, U.~Wolff, \emph{How to calculate the elastic scattering matrix in two-dimensional quantum field theories by numerical simulation}, Nucl. Phys. B \textbf{339} (1990), 222--252. \doi{10.1016/0550-3213(90)90540-T}
+\bibitem{MacDonald1933} J.~K.~L.~MacDonald, \emph{Successive approximations by the Rayleigh--Ritz variation method}, Phys. Rev. \textbf{43} (1933), 830--833. \doi{10.1103/PhysRev.43.830}
+\bibitem{SarsaSchmidtMagro2000} A.~Sarsa, K.~E.~Schmidt, W.~R.~Magro, \emph{A path integral ground state method}, J. Chem. Phys. \textbf{113} (2000), 1366--1371. \doi{10.1063/1.481926}
+\bibitem{Simon2005} B.~Simon, \emph{Functional Integration and Quantum Physics}, 2nd ed., AMS Chelsea Publishing, Providence, RI, 2005. \doi{10.1090/chel/351}
+\bibitem{Werthamer1970} N.~R.~Werthamer, \emph{Self-consistent phonon formulation of anharmonic lattice dynamics}, Phys. Rev. B \textbf{1} (1970), 572--581. \doi{10.1103/PhysRevB.1.572}
+\end{thebibliography}
+
+\appendix
+\section{Declaration inventory}
+%% BEGIN GENERATED:inventory
+Total: 173 declarations (the prefix \code{KmsRombergSchaGevp.<Namespace>.} is omitted below). \begin{flushleft}
+\texttt{SchaCoercivityUniquenessAndBrillouinDecoupling} (75)\\
+{\footnotesize \code{pairPot}, \code{pairPot_complete_square}, \code{pairPot_nonneg_iff}, \code{pairPot_coercive_iff}, \code{branchForm}, \code{branchRatio}, \code{branchForm_pos_iff}, \code{threeBranchPot}, \code{three_branch_pairwise_nonneg}, \code{three_branch_pair_ratio}, \code{three_branch_ratio}, \code{threeBranchPot_ray}, \code{three_branch_unbounded}, \code{Model}, \code{Model.w2}, \code{Model.k}, \code{Model.g}, \code{Model.v}, \code{Model.a2}, \code{G}, \code{h1}, \code{h1'}, \code{energy}, \code{grad}, \code{hasDerivAt_h1}, \code{hasDerivAt_update_apply}, \code{hasDerivAt_energy_update}, \code{h1_nonneg_parts}, \code{energy_ge_term}, \code{continuousOn_energy}, \code{exists_global_min}, \code{GapEq}, \code{grad_eq_zero_iff_gap}, \code{minimizer_gap}, \code{phi}, \code{phi'}, \code{hasDerivAt_phi}, \code{mul_exp_one_sub_le}, \code{mul_exp_one_sub_lt}, \code{phi'_nonneg_aux}, \code{phi'_pos}, \code{phi_strictMonoOn}, \code{mul_sub_pos_of_strictMonoOn}, \code{mul_sub_nonneg_of_strictMonoOn}, \code{h1'_eq}, \code{stationary_unique}, \code{grad_fin_one}, \code{no_torsion_root_unique}, \code{continuousOn_h1'}, \code{root_in_Ioo}, \code{torGrad}, \code{exp_four_gt}, \code{torGrad_quarter}, \code{torGrad_half}, \code{torGrad_two}, \code{torGrad_five}, \code{torsion_three_roots}, \code{twoMode}, \code{twoMode_grad}, \code{twoMode_root_asym}, \code{twoMode_root_asym'}, \code{twoMode_sym_poly}, \code{twoMode_root_sym}, \code{two_mode_three_roots}, \code{asymmetric_root_forces}, \code{asymmetric_root_needs_double_well}, \code{potMean}, \code{energy_eq_kinetic_add}, \code{residualMean}, \code{potMean_residual_zero}, \code{hermiteMoment}, \code{hermiteResidual}, \code{hermiteResidual_eq}, \code{hermite_decoupling_iff}, \code{brillouin_at_stationary}}\par\medskip
+\texttt{DoobKmsToeplitzAndSymmetryProjectiveDecay} (53)\\
+{\footnotesize \code{rp}, \code{rp_eq_pow}, \code{kms}, \code{cc}, \code{diagT}, \code{tN}, \code{tri}, \code{sum_range_shift_down}, \code{sum_range_shift_up}, \code{row_identity}, \code{tri_mul_kms}, \code{kms_mul_tri}, \code{bid}, \code{dN}, \code{dg}, \code{factor_entry}, \code{tri_eq_factor}, \code{bid_lower}, \code{det_bid}, \code{det_tri}, \code{det_kms}, \code{quadForm_tri}, \code{bid_mulVec_zero}, \code{bid_mulVec_succ}, \code{quadForm_tri_explicit}, \code{tri_posDef}, \code{kms_posDef}, \code{bb}, \code{bbInv}, \code{bb_mul_bbInv}, \code{bbInv_eq}, \code{bridge}, \code{bridge_eq_kms}, \code{bridge_one_one}, \code{bridge_two_two}, \code{kms_toeplitz}, \code{bridge_not_toeplitz}, \code{zf}, \code{nf}, \code{sf}, \code{proj}, \code{projVar}, \code{zf_pos}, \code{proj_ge_ground}, \code{hasDerivAt_zf}, \code{hasDerivAt_nf}, \code{hasDerivAt_proj}, \code{var_pair_identity}, \code{projVar_eq}, \code{projVar_nonneg}, \code{projVar_pos_iff}, \code{proj_decay}, \code{parity_selected_decay}}\par\medskip
+\texttt{ModeLockedRombergCouplingAndCumulantDichotomy} (22)\\
+{\footnotesize \code{romberg}, \code{romberg_weights}, \code{romberg_const}, \code{romberg_bias}, \code{romberg_sixth}, \code{romberg_split}, \code{wts}, \code{romberg_eq_sum}, \code{romberg_var_indep}, \code{romberg_var_indep_ge}, \code{inflation_gt}, \code{covariance_sq_le}, \code{sqrt_variance_add_le}, \code{sqrt_variance_const_mul}, \code{variance_le_sq_dev}, \code{romberg_coupled}, \code{integrable_cexp_mul_I}, \code{integrable_cos_shift}, \code{debye_waller}, \code{jensen_exp}, \code{cumulant_overshoot}, \code{cumulant_undershoot}}\par\medskip
+\texttt{HylleraasUndheimGevpAndDeperturbedGvpt2} (23)\\
+{\footnotesize \code{corr}, \code{corr_comm}, \code{corr_sum_left}, \code{gevp_level_bound}, \code{gevp_energy_bound}, \code{E3}, \code{VA}, \code{VB}, \code{corrA}, \code{corrB}, \code{exp_neg_one_lt_half}, \code{gap_example_under}, \code{gap_example_over}, \code{rspt2_diverges}, \code{halfGap}, \code{epsPlus}, \code{epsMinus}, \code{halfGap_sq}, \code{fermi_charpoly}, \code{fermi_trace}, \code{fermi_gap_ge}, \code{fermi_gap_at_zero}, \code{fermi_taylor}}\par\medskip
+\end{flushleft}
+%% END GENERATED:inventory
+
+\end{document}
